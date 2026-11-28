@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- 梱包依頼の入口ページ(D-79)。アプリ(Apps Script)をこのページの枠の中で開くので、Google のバーが出ない。
-     URL: ?s=デプロイID&k=アクセスキー(アクセス用URLを表示で出るもの)。秘密の値はこのファイルに書かない -->
+     URL: ?s=デプロイID&k=アクセスキー(アクセス用URLを表示で出るもの)。秘密の値はこのファイルに書かない。外注さんのログインの通行証(D-271)はこの端末の localStorage にだけ覚える -->
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -56,6 +56,24 @@
     return;
   }
   q.delete('s');
+  // 外注さんのログイン(D-271): アプリが渡してきた通行証を、このページ(入口)にも覚えておく。
+  // iPhone は枠の中(アプリ側)の保存を消すことがあるので、次に開いたときにここから渡して、毎回のログインを要らなくする。
+  // 受け取るのは Apps Script の画面(googleusercontent.com)からだけ。確かめるのはアプリのサーバー(このページは渡すだけ)
+  var k = (q.get('k') || '').replace(/[^A-Za-z0-9]/g, '');
+  var store = 'hk-login:' + k.slice(0, 6);
+  try {
+    var saved = localStorage.getItem(store);
+    if (saved && k && !q.get('t')) q.set('t', saved);
+  } catch (e) { /* 覚えられない端末は毎回アプリ側の保存を使う */ }
+  window.addEventListener('message', function (ev) {
+    if (!/^https:\/\/[a-z0-9-]+[.-]script\.googleusercontent\.com$/.test(ev.origin)) return;
+    var d = ev.data;
+    if (!d || d.hakoromo !== 1 || d.k !== k || typeof d.t !== 'string') return;
+    try {
+      if (d.t && /^[A-Za-z0-9._-]{20,300}$/.test(d.t)) localStorage.setItem(store, d.t);
+      else if (!d.t) localStorage.removeItem(store); // ログアウト
+    } catch (e) { /* 覚えられなくても動く */ }
+  });
   var rest = q.toString();
   var app = document.getElementById('app');
   app.addEventListener('load', function () { document.getElementById('wait').hidden = true; });
